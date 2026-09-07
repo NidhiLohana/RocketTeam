@@ -8434,6 +8434,16 @@
 	)
 	(wire
 		(pts
+			(xy 107.95 93.98) (xy 124.46 93.98)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "025fc62d-b860-4f18-a2c3-7d85a31b1f44")
+	)
+	(wire
+		(pts
 			(xy 127 48.26) (xy 133.35 48.26)
 		)
 		(stroke
@@ -8741,6 +8751,16 @@
 			(type default)
 		)
 		(uuid "28627f0f-99a3-4a99-a36e-010702081867")
+	)
+	(wire
+		(pts
+			(xy 165.1 114.3) (xy 166.37 114.3)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "2b6cd092-cbcb-430e-ba34-6c5f02e8f3b9")
 	)
 	(wire
 		(pts
@@ -9424,6 +9444,16 @@
 	)
 	(wire
 		(pts
+			(xy 165.1 119.38) (xy 173.99 119.38)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "73cecbc8-e102-4f2e-aae2-504b9288f397")
+	)
+	(wire
+		(pts
 			(xy 207.01 92.71) (xy 207.01 93.98)
 		)
 		(stroke
@@ -9601,16 +9631,6 @@
 			(type default)
 		)
 		(uuid "81faaeda-9cb3-455a-8c43-32f6a49daa72")
-	)
-	(wire
-		(pts
-			(xy 123.19 93.98) (xy 124.46 93.98)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "84bf656a-bcfe-4c32-9863-caf83e9ce9be")
 	)
 	(wire
 		(pts
@@ -9891,6 +9911,16 @@
 			(type default)
 		)
 		(uuid "98e4f601-dca9-4965-8727-8b8cb8877d02")
+	)
+	(wire
+		(pts
+			(xy 115.57 88.9) (xy 124.46 88.9)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "99ada827-9045-43ef-9a8b-9fdf44266a6f")
 	)
 	(wire
 		(pts
@@ -10624,6 +10654,16 @@
 	)
 	(wire
 		(pts
+			(xy 115.57 91.44) (xy 124.46 91.44)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "db34d18f-fa86-4f9f-8371-00789030cc34")
+	)
+	(wire
+		(pts
 			(xy 125.73 27.94) (xy 125.73 29.21)
 		)
 		(stroke
@@ -10681,6 +10721,16 @@
 			(type default)
 		)
 		(uuid "e1822f94-7239-405a-98f5-93c77c0d09b0")
+	)
+	(wire
+		(pts
+			(xy 165.1 116.84) (xy 173.99 116.84)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "e31d62ea-cce6-49a8-9b3c-8f6bc6e4ff2f")
 	)
 	(wire
 		(pts
@@ -10841,6 +10891,26 @@
 			(type default)
 		)
 		(uuid "f1c4eaaf-ca33-433d-a7f9-b54846c6ebc7")
+	)
+	(wire
+		(pts
+			(xy 165.1 124.46) (xy 168.91 124.46)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "f244ec0f-3d12-480e-a652-916a79b21b4d")
+	)
+	(wire
+		(pts
+			(xy 165.1 142.24) (xy 165.1 146.05)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "f288e1be-27cf-45b1-838d-43139d4a09c4")
 	)
 	(wire
 		(pts
@@ -11105,12 +11175,12 @@
 		(uuid "184101d5-5ccf-4084-98a6-0042a9e7e623")
 	)
 	(label "ALT_CS"
-		(at 165.1 124.46 0)
+		(at 115.57 88.9 180)
 		(effects
 			(font
 				(size 1.27 1.27)
 			)
-			(justify left bottom)
+			(justify right bottom)
 		)
 		(uuid "184c307e-e673-48b3-bec8-a3c040e21803")
 	)
@@ -11155,7 +11225,7 @@
 		(uuid "27635746-7126-4c79-a421-b90720c6b789")
 	)
 	(label "KX_SCK"
-		(at 165.1 142.24 0)
+		(at 166.37 114.3 0)
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -11275,12 +11345,12 @@
 		(uuid "39dd4719-d877-4cea-8d70-9bc859efe912")
 	)
 	(label "ALT_SDI"
-		(at 165.1 119.38 0)
+		(at 107.95 93.98 180)
 		(effects
 			(font
 				(size 1.27 1.27)
 			)
-			(justify left bottom)
+			(justify right bottom)
 		)
 		(uuid "3b3668a9-930e-4e77-b530-d341a1ea1c5e")
 	)
@@ -11355,12 +11425,12 @@
 		(uuid "4a06b771-0eed-4f0a-8395-3f544c7b5f6b")
 	)
 	(label "KX_CS"
-		(at 124.46 88.9 180)
+		(at 168.91 124.46 0)
 		(effects
 			(font
 				(size 1.27 1.27)
 			)
-			(justify right bottom)
+			(justify left bottom)
 		)
 		(uuid "4ba1fe9e-7c98-4c27-905c-1496e7324d5a")
 	)
@@ -11478,12 +11548,12 @@
 		(uuid "6df4b3d9-3305-4310-b437-83b59bfd1ae5")
 	)
 	(label "ALT_SDO"
-		(at 165.1 116.84 0)
+		(at 115.57 91.44 180)
 		(effects
 			(font
 				(size 1.27 1.27)
 			)
-			(justify left bottom)
+			(justify right bottom)
 		)
 		(uuid "6fcc4f99-e619-49db-b0a7-aaee2ad4c90d")
 	)
@@ -11731,12 +11801,12 @@
 		(uuid "95ca4700-3a3e-42bf-b25d-f136f0935cec")
 	)
 	(label "KX_SDO"
-		(at 124.46 91.44 180)
+		(at 173.99 116.84 0)
 		(effects
 			(font
 				(size 1.27 1.27)
 			)
-			(justify right bottom)
+			(justify left bottom)
 		)
 		(uuid "9746e53b-e719-4406-9a78-4df1d1bcde34")
 	)
@@ -12149,12 +12219,12 @@
 		(uuid "d8bfeb68-869a-4d00-b2f2-0b3f04c19c55")
 	)
 	(label "KX_SDI"
-		(at 123.19 93.98 180)
+		(at 173.99 119.38 0)
 		(effects
 			(font
 				(size 1.27 1.27)
 			)
-			(justify right bottom)
+			(justify left bottom)
 		)
 		(uuid "d915bcb2-c0f4-4b06-a8a7-d29ceb851282")
 	)
@@ -12290,7 +12360,7 @@
 		(uuid "f00d5e35-47de-497c-b5a9-5a74f24fdbfa")
 	)
 	(label "ALT_SCLK"
-		(at 165.1 114.3 0)
+		(at 165.1 146.05 0)
 		(effects
 			(font
 				(size 1.27 1.27)
