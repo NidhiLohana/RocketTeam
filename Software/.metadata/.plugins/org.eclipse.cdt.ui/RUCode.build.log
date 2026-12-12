@@ -1,0 +1,10 @@
+20:25:05 **** Incremental Build of configuration Debug for project RUCode ****
+make -j16 all 
+arm-none-eabi-size  RUCode.elf 
+   text	   data	    bss	    dec	    hex	filename
+  31732	    100	  22820	  54652	   d57c	RUCode.elf
+Finished building: default.size.stdout
+ 
+
+20:25:06 Build Finished. 0 errors, 0 warnings. (took 1s.529ms)
+

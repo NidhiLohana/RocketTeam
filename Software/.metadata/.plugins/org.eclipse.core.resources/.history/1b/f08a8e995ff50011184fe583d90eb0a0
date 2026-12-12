@@ -1,0 +1,13 @@
+/*
+ * kalman_filter.c
+ *
+ *  Created on: Dec 9, 2026
+ *      Author: ahaan
+ */
+/* Assumptions:
+ * Dynamical force disturbances on the rocket, during a sample period, can be taken to be Gaussian white noise.
+ * The bias of the accelerometer can be modelled as a continuous random walk, with each step decided via a mean-0 Gaussian.
+ * Barometer noise is white Gaussian
+ * Accelerometer noise is white Gaussian
+ *
+ */

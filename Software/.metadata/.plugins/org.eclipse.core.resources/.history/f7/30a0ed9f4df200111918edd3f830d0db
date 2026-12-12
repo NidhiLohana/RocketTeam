@@ -1,0 +1,26 @@
+/*
+ * flash.c
+ *
+ *  Created on: Dec 7, 2026
+ *      Author: ahaan
+ */
+#include "main.h"
+
+
+typedef struct
+{
+    FlashState state;
+
+    uint32_t address; //
+    uint32_t remaining;
+    uint8_t *buffer;
+
+    uint8_t error;
+
+} Flash_HandleTypeDef;
+
+void Flash_Init(QSPI_HandleTypeDef *hqspi, )
+{
+
+}
+

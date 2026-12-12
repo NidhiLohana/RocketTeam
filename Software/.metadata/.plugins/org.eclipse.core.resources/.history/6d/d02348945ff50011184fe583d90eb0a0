@@ -1,0 +1,12 @@
+/*
+ * kalman_filter.c
+ *
+ *  Created on: Dec 9, 2026
+ *      Author: ahaan
+ */
+/* Assumptions:
+ * Dynamical force disturbances on the rocket, during a sample period, can be taken to be Gaussian white noise.
+ *
+ *
+ *
+ */

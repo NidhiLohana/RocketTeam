@@ -1,0 +1,387 @@
+/*
+ * Board bring-up test: MS5611 (SPI1), KX13x (SPI3), buzzer (TIM2_CH1),
+ * WS2812B-2020 (TIM2_CH3 + DMA).   Target: STM32F4, HAL.
+ */
+#include "main.h"
+#include "board_test.h"
+#include <stdio.h>
+#include "usb_device.h"
+#include "usbd_cdc_if.h"
+
+extern SPI_HandleTypeDef hspi1;
+extern SPI_HandleTypeDef hspi3;
+extern TIM_HandleTypeDef htim2;
+
+/* ===================== USER SETTINGS - CHECK THESE ===================== */
+/* Barometer chip select. PA4 is ASSUMED - verify on your schematic.       */
+#define BARO_CS_PORT    GPIOA
+#define BARO_CS_PIN     GPIO_PIN_4
+
+/* Accelerometer chip select. NOT identifiable from the pinout, so the KX
+ * test is skipped until you uncomment and set these from the schematic.
+ * Do not guess: other GPIO outputs may drive something else.              */
+#define KX_CS_PORT   GPIOB
+#define KX_CS_PIN    GPIO_PIN_7
+
+#define LED_COUNT       1      /* number of chained WS2812B               */
+#define LED_LEVEL       32     /* 0..255                                  */
+#define BUZZER_HZ       2700   /* set to your buzzer's resonant frequency */
+#define USE_PRINTF      0      /* 1 once printf is retargeted             */
+/* ======================================================================= */
+
+#if USE_PRINTF
+#define LOG(...) printf(__VA_ARGS__)
+#else
+#define LOG(...) do { if (0) printf(__VA_ARGS__); } while (0)
+#endif
+
+volatile BoardTestResult g_test;
+char tx_buf[128];
+/* ------------------------------- TIM2 ---------------------------------- */
+/* CH1 and CH3 share one prescaler/period, so the buzzer and the LED are
+ * driven one at a time and TIM2 is re-configured for each.                */
+
+static uint32_t Tim2Clock(void)
+{
+    uint32_t pclk = HAL_RCC_GetPCLK1Freq();
+    return ((RCC->CFGR & RCC_CFGR_PPRE1) == 0) ? pclk : 2U * pclk;
+}
+
+static void Tim2Config(uint32_t psc, uint32_t arr)
+{
+    __HAL_TIM_SET_PRESCALER(&htim2, psc);
+    __HAL_TIM_SET_AUTORELOAD(&htim2, arr);
+    __HAL_TIM_SET_COMPARE(&htim2, TIM_CHANNEL_1, 0);
+    __HAL_TIM_SET_COMPARE(&htim2, TIM_CHANNEL_3, 0);
+    __HAL_TIM_SET_COUNTER(&htim2, 0);
+    htim2.Instance->EGR = TIM_EGR_UG;          /* load PSC/ARR/CCR now */
+}
+
+/* ------------------------------ Buzzer --------------------------------- */
+static void Buzzer_Beep(uint32_t hz, uint32_t ms)
+{
+    uint32_t arr = 1000000U / hz - 1U;
+
+    Tim2Config(Tim2Clock() / 1000000U - 1U, arr);
+    __HAL_TIM_SET_COMPARE(&htim2, TIM_CHANNEL_1, (arr + 1U) / 2U);
+    HAL_TIM_PWM_Start(&htim2, TIM_CHANNEL_1);
+    HAL_Delay(ms);
+    __HAL_TIM_SET_COMPARE(&htim2, TIM_CHANNEL_1, 0);
+    htim2.Instance->EGR = TIM_EGR_UG;          /* force pin low */
+    HAL_TIM_PWM_Stop(&htim2, TIM_CHANNEL_1);
+}
+
+/* ---------------------------- WS2812B-2020 ----------------------------- */
+#define WS_RESET_SLOTS  240                    /* 240 x 1.25us = 300us (>280us) */
+#define WS_BUF_LEN      (LED_COUNT * 24 + WS_RESET_SLOTS)
+
+static uint32_t ws_buf[WS_BUF_LEN];
+static volatile uint8_t ws_busy;
+
+void HAL_TIM_PWM_PulseFinishedCallback(TIM_HandleTypeDef *htim)
+{
+    if (htim->Instance == TIM2 && htim->Channel == HAL_TIM_ACTIVE_CHANNEL_3) {
+        HAL_TIM_PWM_Stop_DMA(htim, TIM_CHANNEL_3);
+        ws_busy = 0;
+    }
+}
+
+/* Sets every LED to the same colour. Returns 0 if the DMA transfer failed. */
+static uint8_t WS2812_Show(uint8_t r, uint8_t g, uint8_t b)
+{
+    uint32_t period = Tim2Clock() / 800000U;   /* 1.25us bit            */
+    uint32_t t0h    = period * 24U / 100U;     /* 0.30us (220..380ns)   */
+    uint32_t t1h    = period * 70U / 100U;     /* 0.875us (580..1000ns) */
+    uint32_t grb    = ((uint32_t)g << 16) | ((uint32_t)r << 8) | b;
+    uint32_t n = 0;
+
+    for (int led = 0; led < LED_COUNT; led++)
+        for (int bit = 23; bit >= 0; bit--)
+            ws_buf[n++] = (grb & (1UL << bit)) ? t1h : t0h;
+    while (n < WS_BUF_LEN)
+        ws_buf[n++] = 0;
+
+    Tim2Config(0, period - 1U);
+    ws_busy = 1;
+    if (HAL_TIM_PWM_Start_DMA(&htim2, TIM_CHANNEL_3, ws_buf, WS_BUF_LEN) != HAL_OK) {
+        ws_busy = 0;
+        return 0;
+    }
+    uint32_t start = HAL_GetTick();
+    while (ws_busy) {
+        if (HAL_GetTick() - start > 20U) {     /* DMA IRQ never arrived */
+            HAL_TIM_PWM_Stop_DMA(&htim2, TIM_CHANNEL_3);
+            ws_busy = 0;
+            return 0;
+        }
+    }
+    return 1;
+}
+
+/* ------------------------------- SPI ----------------------------------- */
+static void CS(GPIO_TypeDef *port, uint16_t pin, GPIO_PinState s)
+{
+    HAL_GPIO_WritePin(port, pin, s);
+}
+
+/* ------------------------------ MS5611 --------------------------------- */
+static uint16_t ms_c[8];
+
+static HAL_StatusTypeDef MS_Transfer(uint8_t cmd, uint8_t *rx, uint16_t len)
+{
+    CS(BARO_CS_PORT, BARO_CS_PIN, GPIO_PIN_RESET);
+    HAL_StatusTypeDef st = HAL_SPI_Transmit(&hspi1, &cmd, 1, 100);
+    if (st == HAL_OK && len)
+        st = HAL_SPI_Receive(&hspi1, rx, len, 100);
+    CS(BARO_CS_PORT, BARO_CS_PIN, GPIO_PIN_SET);
+    return st;
+}
+
+static uint8_t MS_Crc4(const uint16_t prom[8])   /* TE app note AN520 */
+{
+    uint16_t rem = 0;
+    for (int i = 0; i < 16; i++) {
+        uint16_t w = prom[i >> 1];
+        if ((i >> 1) == 7) w &= 0xFF00;
+        rem ^= (i & 1) ? (w & 0x00FF) : (w >> 8);
+        for (int bit = 0; bit < 8; bit++)
+            rem = (rem & 0x8000) ? (uint16_t)((rem << 1) ^ 0x3000) : (uint16_t)(rem << 1);
+    }
+    return (rem >> 12) & 0x0F;
+}
+
+static uint8_t MS5611_Init(void)
+{
+    uint8_t rx[2];
+
+    CS(BARO_CS_PORT, BARO_CS_PIN, GPIO_PIN_SET);
+    if (MS_Transfer(0x1E, NULL, 0) != HAL_OK) return 0;      /* reset */
+    HAL_Delay(5);
+    for (int i = 0; i < 8; i++) {
+        if (MS_Transfer((uint8_t)(0xA0 + 2 * i), rx, 2) != HAL_OK) return 0;
+        ms_c[i] = (uint16_t)((rx[0] << 8) | rx[1]);
+        LOG("PROM[%d] = %u\r\n", i, ms_c[i]);
+    }
+    /* all-zero data passes the CRC, so reject stuck lines explicitly */
+    if (ms_c[1] == 0 || ms_c[1] == 0xFFFF) return 0;
+    return MS_Crc4(ms_c) == (ms_c[7] & 0x0F);
+}
+
+static uint8_t MS_Convert(uint8_t cmd, uint32_t *out)
+{
+    uint8_t rx[3];
+    if (MS_Transfer(cmd, NULL, 0) != HAL_OK) return 0;
+    HAL_Delay(11);                                  /* OSR4096: 9.04ms max */
+    if (MS_Transfer(0x00, rx, 3) != HAL_OK) return 0;
+    *out = ((uint32_t)rx[0] << 16) | ((uint32_t)rx[1] << 8) | rx[2];
+    return *out != 0 && *out != 0xFFFFFF;
+}
+
+void MS5611_Compensate(const uint16_t c[8], uint32_t d1, uint32_t d2,
+                       int32_t *pressure_pa, int32_t *temp_cdeg)
+{
+    int64_t dT   = (int64_t)d2 - ((int64_t)c[5] << 8);
+    int64_t temp = 2000 + dT * c[6] / 8388608;
+    int64_t off  = ((int64_t)c[2] << 16) + (int64_t)c[4] * dT / 128;
+    int64_t sens = ((int64_t)c[1] << 15) + (int64_t)c[3] * dT / 256;
+
+    if (temp < 2000) {                              /* 2nd order */
+        int64_t t2    = dT * dT / 2147483648LL;
+        int64_t a     = (temp - 2000) * (temp - 2000);
+        int64_t off2  = 5 * a / 2;
+        int64_t sens2 = 5 * a / 4;
+        if (temp < -1500) {
+            int64_t b = (temp + 1500) * (temp + 1500);
+            off2  += 7 * b;
+            sens2 += 11 * b / 2;
+        }
+        temp -= t2;
+        off  -= off2;
+        sens -= sens2;
+    }
+    *temp_cdeg   = (int32_t)temp;
+    *pressure_pa = (int32_t)(((int64_t)d1 * sens / 2097152 - off) / 32768);
+}
+
+static uint8_t MS5611_Read(void)
+{
+    uint32_t d1, d2;
+    int32_t p, t;
+
+    if (!MS_Convert(0x48, &d1) || !MS_Convert(0x58, &d2)) return 0;
+    MS5611_Compensate(ms_c, d1, d2, &p, &t);
+    g_test.pressure_pa = p;
+    g_test.temp_cdeg   = t;
+    return 1;
+}
+
+/* --------------------------- KX132 / KX134 ----------------------------- */
+#ifdef KX_CS_PIN
+#define KX_WHO_AM_I   0x13
+#define KX_COTR       0x12
+#define KX_XOUT_L     0x08
+#define KX_CNTL1      0x1B
+#define KX_CNTL2      0x1C
+#define KX_ODCNTL     0x21
+
+static int32_t kx_lsb_per_g;
+
+static HAL_StatusTypeDef KX_Write(uint8_t reg, uint8_t val)
+{
+    uint8_t tx[2] = { (uint8_t)(reg & 0x7F), val };
+    CS(KX_CS_PORT, KX_CS_PIN, GPIO_PIN_RESET);
+    HAL_StatusTypeDef st = HAL_SPI_Transmit(&hspi3, tx, 2, 100);
+    CS(KX_CS_PORT, KX_CS_PIN, GPIO_PIN_SET);
+    return st;
+}
+
+static HAL_StatusTypeDef KX_Read(uint8_t reg, uint8_t *rx, uint16_t len)
+{
+    uint8_t addr = reg | 0x80;
+    CS(KX_CS_PORT, KX_CS_PIN, GPIO_PIN_RESET);
+    HAL_StatusTypeDef st = HAL_SPI_Transmit(&hspi3, &addr, 1, 100);
+    if (st == HAL_OK)
+        st = HAL_SPI_Receive(&hspi3, rx, len, 100);
+    CS(KX_CS_PORT, KX_CS_PIN, GPIO_PIN_SET);
+    return st;
+}
+
+static uint8_t KX_Init(void)
+{
+    uint8_t id = 0, cotr = 0;
+
+    CS(KX_CS_PORT, KX_CS_PIN, GPIO_PIN_SET);
+    HAL_Delay(50);
+    KX_Write(0x7F, 0x00);               /* Kionix TN027 software reset */
+    KX_Write(KX_CNTL2, 0x00);
+    KX_Write(KX_CNTL2, 0x80);
+    HAL_Delay(5);
+
+    if (KX_Read(KX_WHO_AM_I, &id, 1) != HAL_OK) return 0;
+    g_test.kx_whoami = id;
+    if (KX_Read(KX_COTR, &cotr, 1) != HAL_OK || cotr != 0x55) return 0;
+
+    if      (id == 0x46) kx_lsb_per_g = 4096;    /* KX134, +/-8g */
+    else if (id == 0x3D) kx_lsb_per_g = 16384;   /* KX132, +/-2g */
+    else return 0;
+
+    KX_Write(KX_CNTL1, 0x00);                    /* standby          */
+    KX_Write(KX_ODCNTL, 0x06);                   /* 50 Hz            */
+    KX_Write(KX_CNTL1, 0xC0);                    /* operate, hi-res  */
+    HAL_Delay(50);
+    return 1;
+}
+
+static uint8_t KX_ReadAccel(void)
+{
+    uint8_t d[6];
+    if (KX_Read(KX_XOUT_L, d, 6) != HAL_OK) return 0;
+    g_test.ax_mg = (int16_t)(d[0] | (d[1] << 8)) * 1000 / kx_lsb_per_g;
+    g_test.ay_mg = (int16_t)(d[2] | (d[3] << 8)) * 1000 / kx_lsb_per_g;
+    g_test.az_mg = (int16_t)(d[4] | (d[5] << 8)) * 1000 / kx_lsb_per_g;
+    return 1;
+}
+#endif /* KX_CS_PIN */
+
+/* ------------------------------- Tests --------------------------------- */
+static uint8_t Baro_Plausible(void)
+{
+    return g_test.pressure_pa > 30000 && g_test.pressure_pa < 110000 &&
+           g_test.temp_cdeg > -2000  && g_test.temp_cdeg < 8500;
+}
+
+#ifdef KX_CS_PIN
+/* Board must be still: total acceleration should be about 1 g (+/-20%). */
+static uint8_t Accel_Plausible(void)
+{
+    int64_t x = g_test.ax_mg, y = g_test.ay_mg, z = g_test.az_mg;
+    int64_t m2 = x * x + y * y + z * z;
+    return m2 > 800LL * 800LL && m2 < 1200LL * 1200LL;
+}
+#endif
+
+void BoardTest_Run(void)
+{
+    uint8_t led_ok = 1;
+
+    CS(BARO_CS_PORT, BARO_CS_PIN, GPIO_PIN_SET);
+    CS(KX_CS_PORT, KX_CS_PIN, GPIO_PIN_SET);
+
+    /* 1. LED: red, green, blue, white, off (check by eye) */
+    led_ok &= WS2812_Show(LED_LEVEL, 0, 0);                 HAL_Delay(700);
+    led_ok &= WS2812_Show(0, LED_LEVEL, 0);                 HAL_Delay(700);
+    led_ok &= WS2812_Show(0, 0, LED_LEVEL);                 HAL_Delay(700);
+    led_ok &= WS2812_Show(LED_LEVEL, LED_LEVEL, LED_LEVEL); HAL_Delay(700);
+    led_ok &= WS2812_Show(0, 0, 0);
+    LOG("LED DMA: %s\r\n", led_ok ? "OK" : "FAIL");
+
+    /* 2. Buzzer: three rising tones (check by ear) */
+    Buzzer_Beep(BUZZER_HZ / 2, 200);       HAL_Delay(100);
+    Buzzer_Beep(BUZZER_HZ * 3 / 4, 200);   HAL_Delay(100);
+    Buzzer_Beep(BUZZER_HZ, 400);           HAL_Delay(500);
+
+    /* 3. Barometer */
+    g_test.baro_ok = MS5611_Init() && MS5611_Read() && Baro_Plausible();
+    LOG("MS5611: %s  P=%ld Pa  T=%ld (0.01C)\r\n", g_test.baro_ok ? "PASS" : "FAIL",
+        (long)g_test.pressure_pa, (long)g_test.temp_cdeg);
+
+    /* 4. Accelerometer */
+#ifdef KX_CS_PIN
+    g_test.kx_ok = KX_Init() && KX_ReadAccel() && Accel_Plausible();
+    LOG("KX: %s  ID=0x%02X  %ld %ld %ld mg\r\n", g_test.kx_ok ? "PASS" : "FAIL",
+        g_test.kx_whoami, (long)g_test.ax_mg, (long)g_test.ay_mg, (long)g_test.az_mg);
+#else
+    LOG("KX: SKIPPED (chip select not set)\r\n");
+#endif
+
+    /* 5. Verdict: green + 1 beep = both sensors pass; red + 3 beeps = not */
+    if (g_test.baro_ok && g_test.kx_ok) {
+        Buzzer_Beep(BUZZER_HZ, 300);
+        WS2812_Show(0, LED_LEVEL, 0);
+    }
+    else if(g_test.baro_ok && (!g_test.kx_ok))
+    {
+        Buzzer_Beep(BUZZER_HZ, 100);
+        WS2812_Show(0, 0, LED_LEVEL);
+    }
+    else if((!g_test.baro_ok) && g_test.kx_ok)
+    {
+        Buzzer_Beep(BUZZER_HZ, 100);
+        WS2812_Show(LED_LEVEL, LED_LEVEL, LED_LEVEL);
+    }
+    else
+    {
+        Buzzer_Beep(BUZZER_HZ, 100);
+        WS2812_Show(LED_LEVEL, 0, 0);
+    }
+}
+
+void BoardTest_Loop(void)
+{
+    if (g_test.baro_ok && !MS5611_Read()) g_test.baro_ok = 0;
+#ifdef KX_CS_PIN
+    if (g_test.kx_ok && !KX_ReadAccel()) g_test.kx_ok = 0;
+#endif
+    LOG("P=%ld T=%ld A=%ld,%ld,%ld\r\n", (long)g_test.pressure_pa, (long)g_test.temp_cdeg,
+        (long)g_test.ax_mg, (long)g_test.ay_mg, (long)g_test.az_mg);
+
+    int len1 = snprintf(tx_buf, sizeof(tx_buf), "%ld %ld %ld %ld %ld\r\n",
+                       g_test.ax_mg, g_test.ay_mg, g_test.az_mg, g_test.pressure_pa, g_test.temp_cdeg); // adjust format specifier if int (%ld)
+
+    int len2 = snprintf()
+    if (len > 0)
+    {
+        uint32_t start = HAL_GetTick();
+        while (CDC_Transmit_FS((uint8_t*)tx_buf, len) == USBD_BUSY)
+        {
+            // Timeout after 5ms so MCU never freezes if USB disconnects
+            if ((HAL_GetTick() - start) > 5)
+            {
+                break;
+            }
+        }
+    }
+
+
+    HAL_Delay(200);
+}

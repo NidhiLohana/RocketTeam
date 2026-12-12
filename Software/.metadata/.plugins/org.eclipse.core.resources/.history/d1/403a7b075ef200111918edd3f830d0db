@@ -1,0 +1,22 @@
+/*
+ * flash.h
+ *
+ *  Created on: Dec 7, 2026
+ *      Author: ahaan
+ */
+
+#ifndef SRC_FLASH_H_
+#define SRC_FLASH_H_
+
+typedef struct
+{
+    QSPI_HandleTypeDef* hqspi;
+
+    volatile _Bool read_done;
+    volatile _Bool wel;
+
+} Flash_HandleTypeDef;
+
+
+
+#endif /* SRC_FLASH_H_ */

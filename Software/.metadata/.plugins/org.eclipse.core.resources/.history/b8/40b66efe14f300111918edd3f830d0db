@@ -1,0 +1,40 @@
+/*
+ * board_test.h
+ *
+ *  Created on: Dec 3, 2026
+ *      Author: ahaan
+ */
+
+#ifndef SRC_BOARD_TEST_H_
+#define SRC_BOARD_TEST_H_
+
+#include <stdint.h>
+
+typedef struct {
+    uint8_t  baro_ok;
+    int32_t  pressure_pa;     /* Pa (= 0.01 mbar)  */
+    int32_t  temp_cdeg;       /* 0.01 degC         */
+
+    uint8_t  kx_ok;
+    uint8_t  kx_whoami;       /* 0x46 = KX134, 0x3D = KX132 */
+    int32_t  ax_mg, ay_mg, az_mg;
+
+    volatile
+
+} BoardTestResult;
+
+/* Watch this in the debugger (Live Expressions) */
+extern volatile BoardTestResult g_test;
+
+extern char tx_buf[128];
+
+
+void BoardTest_Run(void);    /* one-shot self test: LED, buzzer, sensors */
+void BoardTest_Loop(void);   /* call in while(1): streams sensor readings */
+
+/* MS5611 maths, exposed so it can be checked against the datasheet example */
+void MS5611_Compensate(const uint16_t c[8], uint32_t d1, uint32_t d2,
+                       int32_t *pressure_pa, int32_t *temp_cdeg);
+
+
+#endif /* SRC_BOARD_TEST_H_ */
