@@ -8,9 +8,13 @@
     "high_contrast_mode": 0,
     "net_color_mode": 1,
     "opacity": {
+<<<<<<< HEAD
       "images": 1.0,
+=======
+      "images": 0.6499999761581421,
+>>>>>>> 8f97e6c7c24564703853134528771069e0595578
       "pads": 1.0,
-      "shapes": 1.0,
+      "shapes": 0.6899999976158142,
       "tracks": 1.0,
       "vias": 1.0,
       "zones": 1.0
@@ -56,7 +60,7 @@
   },
   "git": {
     "integration_disabled": false,
-    "repo_type": "",
+    "repo_type": "https",
     "repo_username": "",
     "ssh_key": ""
   },
