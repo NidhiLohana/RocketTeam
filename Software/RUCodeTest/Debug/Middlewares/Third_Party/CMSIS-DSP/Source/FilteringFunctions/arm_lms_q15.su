@@ -1,0 +1,1 @@
+../Middlewares/Third_Party/CMSIS-DSP/Source/FilteringFunctions/arm_lms_q15.c:64:24:arm_lms_q15	96	static,ignoring_inline_asm

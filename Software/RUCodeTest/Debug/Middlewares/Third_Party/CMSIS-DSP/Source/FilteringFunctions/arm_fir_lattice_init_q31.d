@@ -1,0 +1,26 @@
+Middlewares/Third_Party/CMSIS-DSP/Source/FilteringFunctions/arm_fir_lattice_init_q31.o: \
+ ../Middlewares/Third_Party/CMSIS-DSP/Source/FilteringFunctions/arm_fir_lattice_init_q31.c \
+ ../Middlewares/Third_Party/CMSIS-DSP/PrivateInclude/arm_compiler_specific.h \
+ ../Middlewares/Third_Party/CMSIS-DSP/Include/dsp/filtering_functions.h \
+ ../Middlewares/Third_Party/CMSIS-DSP/Include/arm_math_types.h \
+ ../Drivers/CMSIS/Include/cmsis_compiler.h \
+ ../Drivers/CMSIS/Include/cmsis_gcc.h \
+ ../Middlewares/Third_Party/CMSIS-DSP/Include/arm_math_memory.h \
+ ../Middlewares/Third_Party/CMSIS-DSP/Include/arm_math_types.h \
+ ../Middlewares/Third_Party/CMSIS-DSP/Include/dsp/none.h \
+ ../Middlewares/Third_Party/CMSIS-DSP/Include/dsp/utils.h \
+ ../Middlewares/Third_Party/CMSIS-DSP/Include/dsp/support_functions.h \
+ ../Middlewares/Third_Party/CMSIS-DSP/Include/dsp/fast_math_functions.h \
+ ../Middlewares/Third_Party/CMSIS-DSP/Include/dsp/basic_math_functions.h
+../Middlewares/Third_Party/CMSIS-DSP/PrivateInclude/arm_compiler_specific.h:
+../Middlewares/Third_Party/CMSIS-DSP/Include/dsp/filtering_functions.h:
+../Middlewares/Third_Party/CMSIS-DSP/Include/arm_math_types.h:
+../Drivers/CMSIS/Include/cmsis_compiler.h:
+../Drivers/CMSIS/Include/cmsis_gcc.h:
+../Middlewares/Third_Party/CMSIS-DSP/Include/arm_math_memory.h:
+../Middlewares/Third_Party/CMSIS-DSP/Include/arm_math_types.h:
+../Middlewares/Third_Party/CMSIS-DSP/Include/dsp/none.h:
+../Middlewares/Third_Party/CMSIS-DSP/Include/dsp/utils.h:
+../Middlewares/Third_Party/CMSIS-DSP/Include/dsp/support_functions.h:
+../Middlewares/Third_Party/CMSIS-DSP/Include/dsp/fast_math_functions.h:
+../Middlewares/Third_Party/CMSIS-DSP/Include/dsp/basic_math_functions.h:

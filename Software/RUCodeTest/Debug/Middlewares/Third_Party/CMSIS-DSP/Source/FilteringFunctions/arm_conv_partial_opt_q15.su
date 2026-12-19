@@ -1,0 +1,1 @@
+../Middlewares/Third_Party/CMSIS-DSP/Source/FilteringFunctions/arm_conv_partial_opt_q15.c:62:30:arm_conv_partial_opt_q15	120	static,ignoring_inline_asm

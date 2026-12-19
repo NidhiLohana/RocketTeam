@@ -1,0 +1,2 @@
+../Middlewares/Third_Party/CMSIS-DSP/Source/SupportFunctions/arm_merge_sort_f32.c:64:13:arm_merge_sort_core_f32	40	static
+../Middlewares/Third_Party/CMSIS-DSP/Source/SupportFunctions/arm_merge_sort_f32.c:106:24:arm_merge_sort_f32	32	static

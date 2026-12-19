@@ -34,6 +34,7 @@ extern SPI_HandleTypeDef hspi1;
 extern SPI_HandleTypeDef hspi3;
 extern TIM_HandleTypeDef htim2;
 
+char tx_buf[128];
 /* ===================== USER SETTINGS - CHECK THESE ===================== */
 /* Barometer chip select. PA4.                                          */
 #define BARO_CS_PORT    GPIOA
@@ -692,4 +693,11 @@ void BoardTest_Process(void)
 #ifdef KX_CS_PIN
     Kx_Process();
 #endif
+    int len = snprintf(tx_buf, sizeof(tx_buf), "%ld %ld %ld\r\n", g_test.ax_mg, g_test.ay_mg, g_test.az_mg);
+
+    if(len > 0)
+    {
+    	CDC_Transmit_FS((uint8_t *)tx_buf, len);
+    }
+
 }

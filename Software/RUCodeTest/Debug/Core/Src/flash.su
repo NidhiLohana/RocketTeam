@@ -1,5 +1,5 @@
 ../Core/Src/flash.c:26:9:Flash_Write_Enable	72	static
 ../Core/Src/flash.c:64:9:Flash_Read	80	static
 ../Core/Src/flash.c:103:9:Flash_Check_WriteEnable	72	static
-../Core/Src/flash.c:135:9:Flash_WritePage	16	static
+../Core/Src/flash.c:135:9:Flash_WritePage	0	static
 ../Core/Src/flash.c:139:9:Flash_Clear	72	static

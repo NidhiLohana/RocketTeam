@@ -17,6 +17,7 @@ typedef struct {
 
 /* Watch this in the debugger (Live Expressions) */
 extern volatile BoardTestResult g_test;
+extern char tx_buf[128];
 
 void BoardTest_Start(void);     /* once, after peripheral init            */
 void BoardTest_Process(void);   /* non-blocking; call repeatedly           */

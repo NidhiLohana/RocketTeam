@@ -1,0 +1,1 @@
+../Middlewares/Third_Party/CMSIS-DSP/Source/BasicMathFunctions/arm_dot_prod_q15.c:109:24:arm_dot_prod_q15	36	static,ignoring_inline_asm

@@ -24,6 +24,11 @@
 /* USER CODE BEGIN Includes */
 #include "board_test.h"
 #include "flash.h"
+#include <stdio.h>
+#include <stdarg.h>
+#include <string.h>
+#include "usbd_cdc_if.h"
+
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -33,7 +38,13 @@
 
 /* Private define ------------------------------------------------------------*/
 /* USER CODE BEGIN PD */
+#ifndef CAN_NODE_ID
+#define CAN_NODE_ID 1U
+#endif
 
+#define CAN_TX_INTERVAL_MS    1000U
+#define CAN_ID_BASE           0x100U
+#define USB_TX_BUFFER_SIZE    256U
 /* USER CODE END PD */
 
 /* Private macro -------------------------------------------------------------*/
@@ -63,6 +74,15 @@ DMA_HandleTypeDef hdma_tim2_up_ch3;
 
 /* USER CODE BEGIN PV */
 	uint16_t adc_values[6]; //Storing the adc values. First three to prevent overwrites. Last three to read.
+
+	extern CAN_HandleTypeDef hcan1;
+	extern USBD_HandleTypeDef hUsbDeviceFS;
+
+	static uint8_t txData[8];
+	static uint8_t txSequence = 0;
+
+	static uint32_t lastTxTime = 0;
+	static uint32_t lastError = 0;
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -125,7 +145,16 @@ int main(void)
   MX_USB_DEVICE_Init();
   /* USER CODE BEGIN 2 */
   BoardTest_Start();
+  /*
+  HAL_Delay(500);
 
+  USB_Printf("\r\n--------------------------\r\n");
+  USB_Printf("  CAN BUS TEST PROGRAM\r\n");
+  USB_Printf("--------------------------\r\n");
+
+  CAN_Test_Init();
+
+  lastTxTime = HAL_GetTick();
   HAL_ADC_Start_DMA(&hadc1, (uint32_t*)adc_values, 6);
   /* USER CODE END 2 */
 
@@ -133,7 +162,21 @@ int main(void)
   /* USER CODE BEGIN WHILE */
   while (1)
   {
+      //CAN_ReceiveTest();
+
+      /* Transmit once every second */
+	  /*
+      if ((HAL_GetTick() - lastTxTime) >= CAN_TX_INTERVAL_MS)
+      {
+          lastTxTime = HAL_GetTick();
+
+          CAN_TransmitTest();
+      }
+
+      /* Monitor CAN errors */
+      //CAN_CheckErrors();
 	  BoardTest_Process();
+	  HAL_Delay(11);
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
@@ -272,16 +315,16 @@ static void MX_CAN1_Init(void)
   /* USER CODE BEGIN CAN1_Init 1 */
 
   /* USER CODE END CAN1_Init 1 */
-  hcan1.Instance = CAN1;
-  hcan1.Init.Prescaler = 16;
+  hcan1.Instance = CAN2;
+  hcan1.Init.Prescaler = 5;
   hcan1.Init.Mode = CAN_MODE_NORMAL;
   hcan1.Init.SyncJumpWidth = CAN_SJW_1TQ;
-  hcan1.Init.TimeSeg1 = CAN_BS1_1TQ;
-  hcan1.Init.TimeSeg2 = CAN_BS2_1TQ;
+  hcan1.Init.TimeSeg1 = CAN_BS1_13TQ;
+  hcan1.Init.TimeSeg2 = CAN_BS2_2TQ;
   hcan1.Init.TimeTriggeredMode = DISABLE;
-  hcan1.Init.AutoBusOff = DISABLE;
-  hcan1.Init.AutoWakeUp = DISABLE;
-  hcan1.Init.AutoRetransmission = DISABLE;
+  hcan1.Init.AutoBusOff = ENABLE;
+  hcan1.Init.AutoWakeUp = ENABLE;
+  hcan1.Init.AutoRetransmission = ENABLE;
   hcan1.Init.ReceiveFifoLocked = DISABLE;
   hcan1.Init.TransmitFifoPriority = DISABLE;
   if (HAL_CAN_Init(&hcan1) != HAL_OK)
@@ -309,7 +352,7 @@ static void MX_CAN2_Init(void)
   /* USER CODE BEGIN CAN2_Init 1 */
 
   /* USER CODE END CAN2_Init 1 */
-  hcan2.Instance = CAN2;
+  hcan2.Instance = CAN1;
   hcan2.Init.Prescaler = 16;
   hcan2.Init.Mode = CAN_MODE_NORMAL;
   hcan2.Init.SyncJumpWidth = CAN_SJW_1TQ;
@@ -614,6 +657,246 @@ void HAL_ADC_ConvCpltCallback(ADC_HandleTypeDef *hadc)
         (g_test.latest_adc)[1] = adc_values[4];
         (g_test.latest_adc)[2] = adc_values[5]; */
     }
+}
+
+void USB_Printf(const char *format, ...)
+{
+    static char buffer[USB_TX_BUFFER_SIZE];
+
+    /* Check whether USB has been enumerated */
+    if (hUsbDeviceFS.dev_state != USBD_STATE_CONFIGURED)
+        return;
+
+    USBD_CDC_HandleTypeDef *cdc =
+        (USBD_CDC_HandleTypeDef *)hUsbDeviceFS.pClassData;
+
+    if (cdc == NULL)
+        return;
+
+    /* Wait for the previous USB transfer to finish.
+       This also ensures the static buffer isn't overwritten
+       while the USB peripheral is transmitting it.
+    */
+    uint32_t start = HAL_GetTick();
+
+    while (cdc->TxState != 0U)
+    {
+        if ((HAL_GetTick() - start) > 100U)
+            return; //Checks against Timeouts
+    }
+
+    va_list args;
+    va_start(args, format);
+
+    int len = vsnprintf(buffer, sizeof(buffer), format, args);
+
+    va_end(args);
+
+    if (len <= 0)
+        return; //Empty string
+
+    if (len >= sizeof(buffer))
+        len = sizeof(buffer) - 1;
+
+    CDC_Transmit_FS((uint8_t *)buffer, (uint16_t)len); //The actual transmit function
+}
+
+void CAN_ConfigureFilter(void)
+{
+    CAN_FilterTypeDef filter = {0};
+
+    filter.FilterBank = 0;
+
+    filter.FilterMode = CAN_FILTERMODE_IDMASK;
+    filter.FilterScale = CAN_FILTERSCALE_32BIT;
+
+    filter.FilterIdHigh = 0x0000;
+    filter.FilterIdLow = 0x0000;
+
+    filter.FilterMaskIdHigh = 0x0000;
+    filter.FilterMaskIdLow = 0x0000;
+
+    filter.FilterFIFOAssignment = CAN_FILTER_FIFO0;
+    filter.FilterActivation = ENABLE;
+
+    /* STM32F412 has two CAN peripherals sharing filter banks */
+    filter.SlaveStartFilterBank = 14;
+
+    if (HAL_CAN_ConfigFilter(&hcan1, &filter) != HAL_OK)
+    {
+        USB_Printf("ERROR: CAN filter configuration failed\r\n");
+        Error_Handler();
+    }
+}
+
+
+
+void CAN_TransmitTest(void)
+{
+    CAN_TxHeaderTypeDef txHeader = {0};
+
+    uint32_t mailbox;
+
+    txHeader.StdId = CAN_ID_BASE + CAN_NODE_ID;
+    txHeader.ExtId = 0;
+
+    txHeader.IDE = CAN_ID_STD;
+    txHeader.RTR = CAN_RTR_DATA;
+    txHeader.DLC = 8;
+
+    txHeader.TransmitGlobalTime = DISABLE;
+
+    uint32_t tick = HAL_GetTick();
+
+    txData[0] = CAN_NODE_ID;
+    txData[1] = txSequence++;
+
+    txData[2] = (uint8_t)(tick);
+    txData[3] = (uint8_t)(tick >> 8);
+    txData[4] = (uint8_t)(tick >> 16);
+    txData[5] = (uint8_t)(tick >> 24);
+
+    txData[6] = 0xA5;
+    txData[7] = 0x5A;
+
+    if (HAL_CAN_GetTxMailboxesFreeLevel(&hcan1) == 0)
+    {
+        USB_Printf("CAN TX: No free mailbox\r\n");
+        return;
+    }
+
+    if (HAL_CAN_AddTxMessage(
+            &hcan1,
+            &txHeader,
+            txData,
+            &mailbox) != HAL_OK)
+    {
+        USB_Printf("CAN TX: Failed to queue message\r\n");
+        return;
+    }
+
+    USB_Printf(
+        "CAN TX queued | ID: 0x%03lX | SEQ: %u\r\n",
+        (unsigned long)txHeader.StdId,
+        txData[1]
+    );
+}
+
+void CAN_ReceiveTest(void)
+{
+    CAN_RxHeaderTypeDef rxHeader;
+    uint8_t rxData[8];
+
+    while (HAL_CAN_GetRxFifoFillLevel(
+               &hcan1,
+               CAN_RX_FIFO0) > 0)
+    {
+        if (HAL_CAN_GetRxMessage(
+                &hcan1,
+                CAN_RX_FIFO0,
+                &rxHeader,
+                rxData) != HAL_OK)
+        {
+            USB_Printf("CAN RX: Failed to read FIFO\r\n");
+            continue;
+        }
+
+        if (rxHeader.IDE == CAN_ID_STD)
+        {
+            USB_Printf(
+                "\r\nCAN RX | STD ID: 0x%03lX | DLC: %lu | ",
+                (unsigned long)rxHeader.StdId,
+                (unsigned long)rxHeader.DLC
+            );
+        }
+        else
+        {
+            USB_Printf(
+                "\r\nCAN RX | EXT ID: 0x%08lX | DLC: %lu | ",
+                (unsigned long)rxHeader.ExtId,
+                (unsigned long)rxHeader.DLC
+            );
+        }
+
+        if (rxHeader.RTR == CAN_RTR_DATA)
+        {
+            USB_Printf("DATA: ");
+
+            for (uint8_t i = 0; i < rxHeader.DLC; i++)
+            {
+                USB_Printf("%02X ", rxData[i]);
+            }
+        }
+        else
+        {
+            USB_Printf("REMOTE FRAME");
+        }
+
+        USB_Printf("\r\n");
+    }
+}
+
+void CAN_CheckErrors(void)
+{
+    uint32_t error = HAL_CAN_GetError(&hcan1);
+
+    if (error != lastError)
+    {
+        lastError = error;
+
+        if (error == HAL_CAN_ERROR_NONE)
+        {
+            USB_Printf("CAN: No active HAL error\r\n");
+            return;
+        }
+
+        USB_Printf(
+            "CAN ERROR: 0x%08lX\r\n",
+            (unsigned long)error
+        );
+
+        if (error & HAL_CAN_ERROR_ACK)
+            USB_Printf("  ACK ERROR\r\n");
+
+        if (error & HAL_CAN_ERROR_BOF)
+            USB_Printf("  BUS OFF\r\n");
+
+        if (error & HAL_CAN_ERROR_EWG)
+            USB_Printf("  ERROR WARNING\r\n");
+
+        if (error & HAL_CAN_ERROR_EPV)
+            USB_Printf("  ERROR PASSIVE\r\n");
+
+        if (error & HAL_CAN_ERROR_STF)
+            USB_Printf("  STUFF ERROR\r\n");
+
+        if (error & HAL_CAN_ERROR_FOR)
+            USB_Printf("  FORM ERROR\r\n");
+
+        if (error & HAL_CAN_ERROR_CRC)
+            USB_Printf("  CRC ERROR\r\n");
+    }
+}
+
+void CAN_Test_Init(void)
+{
+    CAN_ConfigureFilter();
+
+    if (HAL_CAN_Start(&hcan1) != HAL_OK)
+    {
+        USB_Printf("ERROR: CAN start failed\r\n");
+        Error_Handler();
+    }
+
+    USB_Printf(
+        "\r\nCAN initialized. Node ID: %u\r\n",
+        (unsigned int)CAN_NODE_ID
+    );
+
+    USB_Printf(
+        "CAN identifier: 0x%03X\r\n",
+        (unsigned int)(CAN_ID_BASE + CAN_NODE_ID)
+    );
 }
 /* USER CODE END 4 */
 

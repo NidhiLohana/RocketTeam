@@ -1,0 +1,1 @@
+../Middlewares/Third_Party/CMSIS-DSP/Source/ComplexMathFunctions/arm_cmplx_mag_fast_q15.c:113:24:arm_cmplx_mag_fast_q15	40	static,ignoring_inline_asm
